@@ -42,6 +42,22 @@ opt = p.parse_args()
 train_dataset = dataio.JointOccTrainDataset(128, depth_aug=opt.depth_aug, multiview_aug=opt.multiview_aug, obj_class=opt.obj_class)
 val_dataset = dataio.JointOccTrainDataset(128, phase='val', depth_aug=opt.depth_aug, multiview_aug=opt.multiview_aug, obj_class=opt.obj_class)
 
+# train_dataset = dataio.DirectOccTrainDataset(
+#     128, 
+#     depth_aug=opt.depth_aug, 
+#     multiview_aug=opt.multiview_aug, 
+#     phase='train',
+#     data_path='/home/svvance/ndf_robot/src/ndf_robot/data_gen/socket_ds/small_ds'
+# )
+
+# val_dataset = dataio.DirectOccTrainDataset(
+#     128, 
+#     depth_aug=opt.depth_aug, 
+#     multiview_aug=opt.multiview_aug, 
+#     phase='val',
+#     data_path='/home/svvance/ndf_robot/src/ndf_robot/data_gen/socket_ds/val'
+# )
+
 
 train_dataloader = DataLoader(train_dataset, batch_size=opt.batch_size, shuffle=True,
                               drop_last=True, num_workers=6)

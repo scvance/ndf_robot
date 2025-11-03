@@ -2,7 +2,7 @@ import os, struct, math
 import numpy as np
 import torch
 from glob import glob
-import collections
+import collections.abc
 
 import cv2
 import torch.nn.functional as F
@@ -165,7 +165,7 @@ def custom_save(model, path, discriminator=None, optimizer=None):
 
 
 def dict_to_gpu(ob):
-    if isinstance(ob, collections.Mapping):
+    if isinstance(ob, collections.abc.Mapping):
         return {k: dict_to_gpu(v) for k, v in ob.items()}
     else:
         return ob.cuda()

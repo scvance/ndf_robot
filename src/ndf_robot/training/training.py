@@ -42,7 +42,7 @@ def multiscale_training(model, lr, steps_til_summary, epochs_til_checkpoint, mod
 
 def train(model, train_dataloader, epochs, lr, steps_til_summary, epochs_til_checkpoint, model_dir, loss_fn,
           summary_fn=None, iters_til_checkpoint=None, val_dataloader=None, clip_grad=False, val_loss_fn=None,
-          overwrite=True, optimizers=None, batches_per_validation=10, gpus=1, rank=0, max_steps=None):
+          overwrite=True, optimizers=None, batches_per_validation=50, gpus=1, rank=0, max_steps=None):
 
     if optimizers is None:
         optimizers = [torch.optim.Adam(lr=lr, params=model.parameters())]
@@ -70,6 +70,8 @@ def train(model, train_dataloader, epochs, lr, steps_til_summary, epochs_til_che
         writer = SummaryWriter(summaries_dir)
 
     total_steps = 0
+    num_epochs_stagnant_val = 0
+    best_val_loss = float('inf')
     with tqdm(total=len(train_dataloader) * epochs) as pbar:
         train_losses = []
         for epoch in range(epochs):
@@ -125,14 +127,15 @@ def train(model, train_dataloader, epochs, lr, steps_til_summary, epochs_til_che
                 if rank == 0:
                     pbar.update(1)
 
-                if not total_steps % steps_til_summary and rank == 0:
-                    print("Epoch %d, Total loss %0.6f, iteration time %0.6f" % (epoch, train_loss, time.time() - start_time))
+                if not (total_steps % steps_til_summary) and rank == 0:
+                    print("Epoch %d, Total loss %0.6f, iteration time %0.6f" % (epoch, train_loss.detach().cpu().numpy(), time.time() - start_time))
 
                     if val_dataloader is not None:
                         print("Running validation set...")
                         with torch.no_grad():
                             model.eval()
                             val_losses = defaultdict(list)
+                            avg_val_loss = []
                             for val_i, (model_input, gt) in enumerate(val_dataloader):
                                 model_input = util.dict_to_gpu(model_input)
                                 gt = util.dict_to_gpu(gt)
@@ -142,14 +145,30 @@ def train(model, train_dataloader, epochs, lr, steps_til_summary, epochs_til_che
 
                                 for name, value in val_loss.items():
                                     val_losses[name].append(value.cpu().numpy())
+                                    avg_val_loss.append(value.cpu().numpy())
+
 
                                 if val_i == batches_per_validation:
                                     break
+                            avg_val_loss = np.mean(avg_val_loss)
+                            if avg_val_loss < best_val_loss:
+                                best_val_loss = avg_val_loss
+                                num_epochs_stagnant_val = 0
+                            else:
+                                num_epochs_stagnant_val += 1
+                            print(f"Current avg val loss: {avg_val_loss}, best val loss: {best_val_loss}, num epochs stagnant: {num_epochs_stagnant_val}")
+                            if num_epochs_stagnant_val >= 10:
+                                torch.save(model.state_dict(), os.path.join(checkpoints_dir, 'model_final.pth'))
+                                np.savetxt(os.path.join(checkpoints_dir, 'train_losses_final.txt'), np.array(train_losses))
+                                print("Validation loss has not improved for 10 epochs, stopping training.")
+                                return model, optimizers
 
                         for loss_name, loss in val_losses.items():
                             single_loss = np.mean(loss)
                             summary_fn(model, model_input, gt, model_output, writer, total_steps, 'val_')
                             writer.add_scalar('val_' + loss_name, single_loss, total_steps)
+                        
+                        print("Validation complete.")
 
                         model.train()
 
